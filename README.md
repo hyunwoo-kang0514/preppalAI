@@ -437,8 +437,9 @@ automated tests do not: the browser page and how errors are shown.
 |---|---|---|---|
 | 2026-12-04 | local | Manual UI checklist steps 1–8 (scripted in headless Chrome, checked on screenshots) | Passed |
 | 2026-12-06 | local | `PrepPalEndToEndTest` | Passed |
-| &lt;date&gt; | local | `PrepPalTutorEndToEndTest` (real Claude model) | &lt;fill in after running&gt; |
-| &lt;date&gt; | cloud | `PrepPalEndToEndTest`, `PrepPalTutorEndToEndTest` | &lt;fill in after running&gt; |
+| 2026-12-07 | cloud | `PrepPalEndToEndTest` | Passed |
+| 2026-12-07 | cloud | `RealServerSmokeTest` (wrapper, 2 tests) | Passed |
+| &lt;date&gt; | cloud | `PrepPalTutorEndToEndTest` (real Claude model) | &lt;fill in after running&gt; |
 
 ---
 
