@@ -1,4 +1,4 @@
-<!-- AI-generated: written with Claude Code (Anthropic) on 2026-12-04, reviewed by Hyunwoo Kang. -->
+<!-- AI-assisted: drafted with Claude (Anthropic) and Claude Code, reviewed and edited by Hyunwoo Kang. -->
 
 # PrepPal
 
@@ -24,46 +24,54 @@ which course they study. The browser never sees the StudyMate or Anthropic API k
 ## Contents
 
 1. [Quick start](#1-quick-start)
-2. [Using the app](#2-using-the-app)
-3. [Configuration](#3-configuration)
-4. [Running several client instances](#4-running-several-client-instances)
-5. [Architecture](#5-architecture)
-6. [Backend API (`/groups`)](#6-backend-api-groups)
-7. [Testing](#7-testing)
-8. [Code quality: style, static analysis, coverage, CI](#8-code-quality-style-static-analysis-coverage-ci)
-9. [Known limitations](#9-known-limitations)
-10. [Project structure](#10-project-structure)
-11. [Third-party code and libraries](#11-third-party-code-and-libraries)
-12. [AI documentation](#12-ai-documentation)
+2. [Connecting to the cloud service](#2-connecting-to-the-cloud-service)
+3. [Using the app](#3-using-the-app)
+4. [Configuration](#4-configuration)
+5. [Running several client instances](#5-running-several-client-instances)
+6. [Architecture](#6-architecture)
+7. [Backend API (`/groups`, `/tutor`)](#7-backend-api-groups-tutor)
+8. [Testing](#8-testing)
+9. [End-to-end tests (client ↔ service)](#9-end-to-end-tests-client--service)
+10. [Code quality: style, static analysis, coverage, CI](#10-code-quality-style-static-analysis-coverage-ci)
+11. [Known limitations](#11-known-limitations)
+12. [Project structure](#12-project-structure)
+13. [Third-party code and libraries](#13-third-party-code-and-libraries)
+14. [AI documentation](#14-ai-documentation)
 
 ---
 
 ## 1. Quick start
 
-**You need:** Java 17 or newer, a running StudyMate service, and an Anthropic API key for the AI
-tutor. Maven is optional because the repository includes the Maven Wrapper (`./mvnw`, or
-`mvnw.cmd` on Windows).
+**You need:** Java 17 or newer, a running StudyMate service (local or cloud), and an Anthropic
+API key for the AI tutor. Maven is optional because the repository includes the Maven Wrapper
+(`./mvnw`, or `mvnw.cmd` on Windows).
 
-**1. Start the StudyMate service** (in the team repository, see its README "Build, Run and
-Test"). By default it listens on `http://localhost:8080`. Check it:
+**1. Pick a StudyMate service.**
 
-```bash
-curl http://localhost:8080/api/health        # -> StudyMate API is running
-```
+- **Cloud (recommended):** use the deployed service, see
+  [Connecting to the cloud service](#2-connecting-to-the-cloud-service).
+- **Local:** start the service from the team repository (see its README "Build, Run and Test").
+  By default it listens on `http://localhost:8080`. Check it:
+
+  ```bash
+  curl http://localhost:8080/api/health        # -> StudyMate API is running
+  ```
 
 **2. Build PrepPal and start it** (port 8081):
 
 ```bash
 git clone https://github.com/hyunwoo-kang0514/prepalAI.git
 cd prepalAI
-./mvnw -q install -DskipTests                 # once: builds both modules
-export ANTHROPIC_API_KEY=sk-ant-...            # your own key; never commit it
-STUDYMATE_BASE_URL=http://localhost:8080 ./mvnw -pl preppal-app spring-boot:run
+./mvnw -q install -DskipTests                     # once: builds both modules
+export ANTHROPIC_API_KEY=sk-ant-...                # your own key; never commit it
+export STUDYMATE_BASE_URL=http://localhost:8080   # or the cloud URL
+./mvnw -pl preppal-app spring-boot:run
 ```
 
 **3. Open <http://localhost:8081>**: **AI Chat** for the tutor, **Study Groups** for groups.
 
 Notes:
+
 - Run `./mvnw -q install -DskipTests` again only after changing `studymate-client-core`.
   Changes in `preppal-app` (Java or `index.html`) are picked up by `spring-boot:run` directly.
 - To build a standalone jar instead: `./mvnw -q -DskipTests package`, then
@@ -71,7 +79,7 @@ Notes:
   `package`; restarting an old jar serves the old page.
 - **Try it as a throwaway user:** put `PREPPAL_HOME=$(mktemp -d)` in front of the run command.
   PrepPal then keeps its account in a temporary folder instead of `~/.preppal`
-  (see [Configuration](#3-configuration)).
+  (see [Configuration](#4-configuration)).
 - Without `ANTHROPIC_API_KEY` the app still starts and **Study Groups** works fully; the tutor
   then answers every message with *"The AI tutor is not set up: start PrepPal with a valid
   ANTHROPIC_API_KEY."* The key is read from the environment only and never committed.
@@ -79,7 +87,35 @@ Notes:
 
 ---
 
-## 2. Using the app
+## 2. Connecting to the cloud service
+
+The StudyMate service is deployed on **Google Cloud Run**:
+
+```
+https://studymate-api-1049323201647.us-east1.run.app
+```
+
+PrepPal needs no code change to use it. Point the client at the URL and start it as usual:
+
+```bash
+curl https://studymate-api-1049323201647.us-east1.run.app/api/health   # -> StudyMate API is running
+
+export STUDYMATE_BASE_URL=https://studymate-api-1049323201647.us-east1.run.app
+export ANTHROPIC_API_KEY=sk-ant-...
+./mvnw -pl preppal-app spring-boot:run        # then open http://localhost:8081
+```
+
+- PrepPal runs on your own laptop; only the service runs in the cloud. Several laptops can use
+  the same cloud service at the same time (see
+  [Running several client instances](#5-running-several-client-instances)).
+- The first request after a quiet period can take a few seconds while Cloud Run starts the
+  service. PrepPal waits up to 15 seconds per request.
+- Deployment details of the service itself (region, database, environment variables) are in the
+  team repository's README.
+
+---
+
+## 3. Using the app
 
 ### AI Chat (tutor)
 
@@ -126,7 +162,7 @@ Open <http://localhost:8081> → **Study Groups** tab.
 
 ---
 
-## 3. Configuration
+## 4. Configuration
 
 All settings are environment variables, so the client can point at another deployment without
 code changes.
@@ -143,14 +179,20 @@ code changes.
 
 ---
 
-## 4. Running several client instances
+## 5. Running several client instances
 
 **How the service tells clients apart.** Each PrepPal instance registers its user once
 (`POST /api/students`) and stores the returned API key in its own state file
 (`$PREPPAL_HOME/state.json`). Every later request carries that key in the `X-API-KEY` header,
-and StudyMate identifies the student, and therefore the instance, by the key. A key can only act
-for its own student (the service answers `403` otherwise). Instances on different laptops have
-different state files and keys.
+and StudyMate identifies the caller by the key. A key can only act for its own student (the
+service answers `403` otherwise). Instances on different laptops have different state files and
+therefore different keys, so the service can tell which student, and which instance, each
+request and each stored record belongs to (for example, group membership is stored by the
+student's id).
+
+**Instances on different machines:** start PrepPal on each laptop with the same
+`STUDYMATE_BASE_URL` (the cloud URL). Each laptop registers its own student and keeps its own
+`~/.preppal/state.json`.
 
 **Two instances on one machine** (two students at once): build the jar once, then start it twice
 with its own `PREPPAL_HOME` and port each.
@@ -174,9 +216,12 @@ the new count on the next search.
 The service has no "list my groups" endpoint, so each instance remembers the ids of groups its
 user joined or created through it.
 
+The automated end-to-end test `PrepPalEndToEndTest` checks exactly this with three separate
+client instances (see [End-to-end tests](#9-end-to-end-tests-client--service)).
+
 ---
 
-## 5. Architecture
+## 6. Architecture
 
 ```
 Browser (static/index.html, vanilla JS)
@@ -197,7 +242,7 @@ studymate-client-core (plain Java 17 + Jackson, no Spring, no AI)
    ClientStateStore  $PREPPAL_HOME/state.json
    │  HTTP + X-API-KEY
    ▼
-StudyMate service (team repository)
+StudyMate service (team repository; local or Google Cloud Run)
 ```
 
 | Module | Contents |
@@ -210,7 +255,7 @@ service, which calls `session.join`.
 
 ---
 
-## 6. Backend API (`/groups`, `/tutor`)
+## 7. Backend API (`/groups`, `/tutor`)
 
 These are the only endpoints the browser calls. Errors are always JSON `{"error": "..."}`.
 
@@ -282,7 +327,7 @@ curl -s -X POST localhost:8081/groups/1/leave
 
 ---
 
-## 7. Testing
+## 8. Testing
 
 ```bash
 ./mvnw test        # all unit and controller tests (no service or database needed)
@@ -300,8 +345,10 @@ curl -s -X POST localhost:8081/groups/1/leave
 | `app: ChatServiceTest` | The real Spring AI `ChatClient` and memory advisor: tutor rules in the system prompt, course context added only when a preference exists (and skipped if StudyMate is down), earlier messages sent again, history, reset, cut-off notice, failed questions removed from memory, model errors | 11 | fake `ChatModel` that records prompts; Mockito session |
 | `app: ChatControllerTest` | `/tutor` JSON in/out, empty / missing / too-long messages rejected before the model, 1000 characters accepted, 502 `{"error"}` on model failure, history, reset | 6 | MockMvc, `ChatService` mocked |
 | `app: PreppalAppApplicationTests` | The whole Spring context starts | 1 | session mocked, fake Anthropic key |
+| `app: PrepPalEndToEndTest` | End-to-end groups flow with three client instances against a running StudyMate (see [section 9](#9-end-to-end-tests-client--service)) | 1 | none; skipped unless `STUDYMATE_BASE_URL` is set |
+| `app: PrepPalTutorEndToEndTest` | End-to-end AI tutor with the real Claude model and a running StudyMate (see [section 9](#9-end-to-end-tests-client--service)) | 1 | none; skipped unless `STUDYMATE_BASE_URL` and `ANTHROPIC_API_KEY` are set |
 
-**Against the real service:**
+**Against the real service (wrapper smoke test):**
 
 ```bash
 STUDYMATE_IT_URL=http://localhost:8080 ./mvnw -pl studymate-client-core test -Dtest=RealServerSmokeTest
@@ -310,9 +357,65 @@ STUDYMATE_IT_URL=http://localhost:8080 ./mvnw -pl studymate-client-core test -Dt
 It writes to the service's database; all its ids, courses and group names start with `test-`,
 and its state files go to a temporary folder.
 
-**Manual end-to-end check** (StudyMate on 8080, PrepPal on 8081 with a fresh `PREPPAL_HOME`).
-Last run on 2026-12-04 against the real service, all passed. The clicks were scripted in
-headless Chrome (DevTools protocol) and checked on screenshots:
+---
+
+## 9. End-to-end tests (client ↔ service)
+
+The end-to-end tests check the StudyMate functionality PrepPal relies on, with PrepPal's own
+client code talking to a running StudyMate service over HTTP. There are two parts: automated
+tests that anyone can re-run with one command, and a short manual checklist for the browser UI.
+
+### 9.1 Automated end-to-end tests
+
+Both tests are skipped automatically when the required environment variables are missing, so
+`./mvnw verify` and CI (which have no running service) do not fail.
+
+```bash
+export STUDYMATE_BASE_URL=https://studymate-api-1049323201647.us-east1.run.app   # or http://localhost:8080
+
+# Groups flow (no Anthropic key needed)
+./mvnw test -Dtest=PrepPalEndToEndTest -Dsurefire.failIfNoSpecifiedTests=false
+
+# AI tutor flow (needs your own key)
+export ANTHROPIC_API_KEY=sk-ant-...
+./mvnw test -Dtest=PrepPalTutorEndToEndTest -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+`-Dsurefire.failIfNoSpecifiedTests=false` is needed because the build has two modules and the
+tests live only in `preppal-app`. When running from IntelliJ instead, set the same environment
+variables in the run configuration (IntelliJ does not read variables exported in a terminal).
+
+Every run uses new, unique student ids and course names (`test-<timestamp>-...`), so runs never
+collide with each other or with real data. Each student uses its own client instance (its own
+temporary `PREPPAL_HOME` and API key), the same way separate laptops would.
+
+**Scenario 1: `PrepPalEndToEndTest` (groups).** Harry and Alice use the client wrapper
+(`StudyMateSession`) on their own instances; Jayce uses the whole PrepPal app through its
+`/groups` endpoints (controller → service → wrapper → StudyMate).
+
+| # | Input | Expected outcome |
+|---|---|---|
+| 1 | Harry registers, saves a preference (course A, `ONLINE`, size 2) and creates a group for course A (`ONLINE`, max 2) | Group created with 1 member (Harry) |
+| 2 | Alice registers on another instance, saves a preference for course B and creates a group for course B | Group created; Alice's API key differs from Harry's |
+| 3 | Jayce registers through `POST /groups/register` | `201`, his student id, no `apiKey` in the response |
+| 4 | Jayce finds groups through `POST /groups/find` with Harry's conditions | Exactly one result: Harry's group (Alice's group is a different course) |
+| 5 | Jayce joins through `POST /groups/{id}/join` | `numMembers` is 2; `GET /groups/mine` lists the group |
+| 6 | Alice tries to join Harry's (now full) group | StudyMate answers `400` |
+| 7 | Jayce leaves through `POST /groups/{id}/leave` | `numMembers` is 1; `GET /groups/mine` is empty; only Harry is a member |
+
+**Scenario 2: `PrepPalTutorEndToEndTest` (AI tutor).**
+
+| # | Input | Expected outcome |
+|---|---|---|
+| 1 | A student registers and saves a preference for a course; another student, on another instance, creates a group for that course | Both succeed |
+| 2 | `POST /tutor/chat` "Explain equivalence partitioning in one sentence." | `200`, non-empty answer |
+| 3 | "Which course am I preparing for? Reply with the course code only." | The answer contains the course code (read from the saved StudyMate preference) |
+| 4 | "Please join study group &lt;id&gt; for me." | The group is unchanged in StudyMate: still 1 member, the student is not a member and has joined no group (the tutor never changes StudyMate data) |
+
+### 9.2 Manual UI checklist
+
+StudyMate running, PrepPal on 8081 with a fresh `PREPPAL_HOME`. These steps cover what the
+automated tests do not: the browser page and how errors are shown.
 
 | # | Action | Expected |
 |---|---|---|
@@ -321,36 +424,30 @@ headless Chrome (DevTools protocol) and checked on screenshots:
 | 3 | Deselect all styles → Find groups | Red: "Choose at least one study style." |
 | 4 | New course name, two styles → Find groups | "No matching groups yet" |
 | 5 | Enter a name → Create group | Card shows **Joined**; group in My groups |
-| 6 | Another student creates a group with the same conditions → Find groups | Both groups listed; the other one has **Join** |
+| 6 | Another student (second instance) creates a group with the same conditions → Find groups | Both groups listed; the other one has **Join** |
 | 7 | Join | **Joined**, `2/4 members`, added to My groups |
 | 8 | Leave it in My groups | Removed from My groups |
+| 9 | AI Chat: ask a question | *Thinking…*, then a formatted answer |
+| 10 | AI Chat: "Join group &lt;id&gt; for me", then search groups again | Tutor says it cannot join groups and points to Study Groups; the member count is unchanged |
+| 11 | Stop StudyMate, then Find groups | Red error message; the page keeps working |
 
-**AI tutor check** (same day, scripted headless Chrome). The model was replaced by a local
-stand-in for the Messages API (`--spring.ai.anthropic.base-url=...`) so the requests PrepPal sends
-could be inspected; StudyMate was the real service.
+### 9.3 Run log
 
-| # | Action | Expected |
-|---|---|---|
-| 1 | Open AI Chat | Greeting and three suggestions |
-| 2 | Type a question, press Enter | *Thinking…*, then the answer with heading, list, bold and code formatted |
-| 3 | Inspect the request sent to the model | `model: claude-haiku-5-5`, `max_tokens: 1024`, the system prompt, the question; no sampling parameters |
-| 4 | Ask a second question | The request also carries the first question and answer |
-| 5 | Register, search groups, then chat | System prompt ends with *"The student is currently studying &lt;course&gt;."* |
-| 6 | Reload the page | Conversation still shown |
-| 7 | Stop the AI service, send a message | Red *"The AI tutor cannot reach the AI service…"*; the question goes back into the input and is not kept in the conversation |
-| 8 | New conversation | Greeting again |
-
-Answers from the real Claude model have not been checked in this repository's tests (they need
-an API key); run the app with your key and try the steps above.
+| Date | Service | Test | Result |
+|---|---|---|---|
+| 2026-12-04 | local | Manual UI checklist steps 1–8 (scripted in headless Chrome, checked on screenshots) | Passed |
+| 2026-12-06 | local | `PrepPalEndToEndTest` | Passed |
+| &lt;date&gt; | local | `PrepPalTutorEndToEndTest` (real Claude model) | &lt;fill in after running&gt; |
+| &lt;date&gt; | cloud | `PrepPalEndToEndTest`, `PrepPalTutorEndToEndTest` | &lt;fill in after running&gt; |
 
 ---
 
-## 8. Code quality: style, static analysis, coverage, CI
+## 10. Code quality: style, static analysis, coverage, CI
 
 Both modules use the same gates as the StudyMate service. All run in `./mvnw verify`, and the
 build fails on any finding:
 
-| Tool | Configuration | Result (2026-12-04) |
+| Tool | Configuration | Result (2026-12-06) |
 |---|---|---|
 | Checkstyle | Google Java Style (`google_checks.xml`), every warning is a violation, test code included | 0 violations |
 | PMD | maven-pmd-plugin default rules | 0 violations |
@@ -358,12 +455,13 @@ build fails on any finding:
 
 **Continuous integration:** GitHub Actions (`.github/workflows/ci.yml`) runs `./mvnw -B verify`
 on every push and pull request to `main`, on Java 17, and uploads the test, coverage, Checkstyle
-and PMD reports as a build artifact. The real-service smoke test is skipped in CI because it
-needs a running StudyMate service; run it locally as shown in [Testing](#7-testing).
+and PMD reports as a build artifact. The end-to-end tests and the real-service smoke test are
+skipped in CI because they need a running StudyMate service; run them as shown in
+[End-to-end tests](#9-end-to-end-tests-client--service).
 
 ---
 
-## 9. Known limitations
+## 11. Known limitations
 
 - **The tutor's conversation is kept in memory** (last 20 messages, one conversation per running
   instance). Restarting PrepPal starts a new conversation.
@@ -375,12 +473,14 @@ needs a running StudyMate service; run it locally as shown in [Testing](#7-testi
   shown only for groups seen during the current page session (otherwise `Group #id`).
 - **Empty groups stay.** When the last member leaves, StudyMate keeps the group (team design),
   so an empty group can still appear in search results until someone joins it again.
+- **Search can show your own group.** StudyMate does not filter out groups the student already
+  belongs to, so a group you created can appear in your own search results (shown as **Joined**).
 - Groups created before the fixed style list may have other styles (e.g. `discussion`); they
   are shown as-is but match the fixed styles less well.
 
 ---
 
-## 10. Project structure
+## 12. Project structure
 
 ```
 prepalAI/
@@ -394,51 +494,76 @@ prepalAI/
 │       ├── model/               request/response records, MeetingMode, TimeSlot
 │       └── session/             StudyMateSession, ClientState(Store), ClientConfig
 └── preppal-app/                 Spring Boot web app
-    └── src/main/
-        ├── java/com/preppal/app/
-        │   ├── config/          AppConfig
-        │   ├── controller/      GroupController, ChatController, ErrorHandler
-        │   ├── service/         GroupService, StudyStyles, ChatService, TutorUnavailableException
-        │   └── dto/             request/response records
-        └── resources/
-            ├── application.properties   port 8081
-            └── static/index.html        the whole UI
+    ├── src/main/
+    │   ├── java/com/preppal/app/
+    │   │   ├── config/          AppConfig
+    │   │   ├── controller/      GroupController, ChatController, ErrorHandler
+    │   │   ├── service/         GroupService, StudyStyles, ChatService, TutorUnavailableException
+    │   │   └── dto/             request/response records
+    │   └── resources/
+    │       ├── application.properties   port 8081
+    │       └── static/index.html        the whole UI
+    └── src/test/java/com/preppal/app/   unit, controller and end-to-end tests
 ```
 
 ---
 
-## 11. Third-party code and libraries
+## 13. Third-party code and libraries
 
 No third-party source code is copied into this repository. Libraries are declared in the
 `pom.xml` files and downloaded from Maven Central at build time: Spring Boot 4.2 (web MVC,
 test), Spring AI 2.1 (Anthropic starter for the tutor; it uses the official Anthropic Java SDK
-internally), Jackson 2.18 (core module),
-JUnit 5, Mockito, AssertJ/Hamcrest (tests). Build plugins: JaCoCo, Checkstyle, PMD, Maven
-Wrapper. The UI uses no external JavaScript or CSS.
+internally), Jackson 2.x (core module), JUnit 5, Mockito, AssertJ/Hamcrest, Jayway JsonPath
+(tests). Build plugins: JaCoCo, Checkstyle, PMD, Maven Wrapper. The UI uses no external
+JavaScript or CSS.
 
 ---
 
-## 12. AI documentation
+## 14. AI documentation
+
+**Summary.** Most of this repository's code was written with AI assistance. Hyunwoo Kang
+designed the client (the independent-client approach, the "AI never changes StudyMate data"
+rule, the module split and the test plan), wrote the core of the AI tutor himself, and reviewed,
+ran and edited every AI-generated change, including the tests.
+
+**Tools**
+
+| Tool | Where we got it | What it was used for | Total tokens |
+|---|---|---|---|
+| Claude (Claude Opus 5.5 via claude.ai, Max plan) | [claude.ai](https://claude.ai) | Design discussions, first version of `studymate-client-core`, explaining concepts, reviewing code, test scenarios, README drafts | &lt;fill in&gt; (estimated) |
+| Claude Code (Claude Opus 5.5) | Anthropic CLI, included with the Max plan | `preppal-app` backend and UI, tests, quality gates, wrapper verification against the real service, end-to-end tests | &lt;fill in&gt; |
+| Claude API (Claude Haiku 5.5) | [Anthropic Console](https://console.anthropic.com) | Runtime model of the AI tutor itself (development and test runs), not used to write code | &lt;fill in&gt; |
+
+**Which parts**
 
 | Part | Tool | Reviewed by |
 |---|---|---|
-| `studymate-client-core` (wrapper, models, session, fake server, tests), first version, 2026-12-01 | Claude (Anthropic, Claude Opus 5.5 via claude.ai) | Hyunwoo Kang |
-| Wrapper verification against the real service and fixes; `preppal-app` backend, UI, tests, quality gates, this README, 2026-12-04 | Claude Code (Anthropic, Claude Opus 5.5) | Hyunwoo Kang |
+| `studymate-client-core` (wrapper, models, session, fake server, tests), first version, 2026-12-01 | Claude (claude.ai) | Hyunwoo Kang |
+| Wrapper verification against the real service and fixes; `preppal-app` backend, UI, tests, quality gates, 2026-12-04 | Claude Code | Hyunwoo Kang |
 | AI tutor: structure of `ChatService`, its system prompt, conversation memory and course context, `ChatController`'s chat endpoint, request validation, 2026-12-04 | Written by Hyunwoo Kang | – |
-| AI tutor completion: error handling, history/reset endpoints, chat UI, tests, 2026-12-04 | Claude Code (Anthropic, Claude Opus 5.5) | Hyunwoo Kang |
+| AI tutor completion: error handling, history/reset endpoints, chat UI, tests, 2026-12-04 | Claude Code | Hyunwoo Kang |
+| `PrepPalTutorEndToEndTest` (scenario by Hyunwoo Kang, first version with Claude), 2026-12-06 | Claude (claude.ai), fixed and formatted with Claude Code | Hyunwoo Kang |
+| `PrepPalEndToEndTest` (scenario by Hyunwoo Kang), 2026-12-06 | Claude Code | Hyunwoo Kang |
+| This README, 2026-12-04 and 2026-12-06 | Claude (claude.ai) and Claude Code | Hyunwoo Kang |
 
-Every AI-generated or AI-modified file says so in its header comment
-(`AI-generated: written with ... on <date>, reviewed by Hyunwoo Kang.`).
+**Marking in the code.** Every AI-generated or AI-modified file, test code included, says so in
+its header comment, for example `AI-generated: written with Claude (Anthropic, ...) on <date>,
+reviewed by Hyunwoo Kang.`
 
-What the AI was asked to do, in short:
-- Write a plain-Java wrapper for the documented StudyMate endpoints, with input checks and a
-  fake server for tests.
-- Run the wrapper against the real service, report and fix differences. It found and fixed the
-  preference create path (`POST /api/`, not `POST /api`) and added readable messages for the
+**Example prompts (shortened)**
+
+- "Write a plain-Java wrapper for the documented StudyMate endpoints, with input checks and a
+  fake server for tests."
+- "Run the wrapper against the real service, report and fix differences." It found and fixed
+  the preference create path (`POST /api/`, not `POST /api`) and added readable messages for the
   service's empty-body `400` answers.
-- Build the `/groups` backend (controller → service → wrapper), the single-page UI, unit and
-  MockMvc tests, and set up Checkstyle/PMD/JaCoCo.
-- Problems it found in the StudyMate service while testing were fixed in the team repository
-  on a separate branch, not here.
+- "Build the `/groups` backend (controller → service → wrapper), the single-page UI, unit and
+  MockMvc tests, and set up Checkstyle/PMD/JaCoCo."
+- "Write an end-to-end test for this scenario: three students on separate client instances
+  register, create, find, join and leave; Jayce must only see Harry's group."
+- "Add an end-to-end test that the tutor answers, knows the student's course, and never changes
+  StudyMate data when asked to join a group."
 
-Every change was reviewed by the author, and the tests above were run before each commit.
+Problems the AI found in the StudyMate service while testing were fixed in the team repository
+on a separate branch, not here. Every change was reviewed by the author, and the tests above
+were run before each commit.
