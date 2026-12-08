@@ -562,15 +562,16 @@ designed the client (the independent-client approach, the "AI never changes Stud
 rule, the module split and the test plan), wrote the core of the AI tutor himself, and reviewed,
 ran and edited every AI-generated change, including the tests.
 
-**Estimated total token usage (all tools):** about 12M tokens.
+**Total token usage:** about **79M tokens** processed by Claude Code (measured), plus a smaller,
+unmeasured amount on claude.ai and the Claude API (see the table).
 
 **Tools**
 
 | Tool | Where we got it | What it was used for | Total tokens |
 |---|---|---|---|
-| Claude (Claude Opus 5.5 via claude.ai, Max plan) | [claude.ai](https://claude.ai) | Design discussions, first version of `studymate-client-core`, explaining concepts, reviewing code, test scenarios, README drafts | &lt;fill in&gt; (estimated) |
-| Claude Code (Claude Opus 5.5) | Anthropic CLI, included with the Max plan | `preppal-app` backend and UI, tests, quality gates, wrapper verification against the real service, end-to-end tests | &lt;fill in&gt; |
-| Claude API (Claude Haiku 5.5) | [Anthropic Console](https://console.anthropic.com) | Runtime model of the AI tutor itself (development and test runs), not used to write code | &lt;fill in&gt; |
+| Claude (Claude Opus 5.5 via claude.ai, Max plan) | [claude.ai](https://claude.ai) | Design discussions, first version of `studymate-client-core`, explaining concepts, reviewing code, test scenarios, README drafts | Not measured (claude.ai has no usage export); small compared with Claude Code |
+| Claude Code (Claude Opus 5.5) | Anthropic CLI, included with the Max plan | `preppal-app` backend and UI, tests, quality gates, wrapper verification against the real service, end-to-end tests | **~78.6M** processed (348 requests): ~76.9M cache reads, ~1.34M new input and cache writes, ~0.36M output. Measured on 2026-12-07 by summing the `usage` fields in the local Claude Code session logs for this repository. |
+| Claude API (Claude Haiku 5.5) | [Anthropic Console](https://console.anthropic.com) | Runtime model of the AI tutor itself (development and test runs), not used to write code | Not measured separately; a few development and end-to-end test runs (see the Anthropic Console usage page) |
 
 **Which parts**
 
