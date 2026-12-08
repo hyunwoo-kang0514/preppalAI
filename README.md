@@ -562,7 +562,7 @@ designed the client (the independent-client approach, the "AI never changes Stud
 rule, the module split and the test plan), wrote the core of the AI tutor himself, and reviewed,
 ran and edited every AI-generated change, including the tests.
 
-**Estimated total token usage (all tools):** about 50K tokens.
+**Estimated total token usage (all tools):** about 12M tokens.
 
 **Tools**
 
