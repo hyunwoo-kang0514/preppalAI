@@ -27,6 +27,7 @@
   .brand { font-weight: 700; font-size: 19px; }
   .who { font-size: 13px; color: var(--muted); background: var(--bg); border: 1px solid var(--line);
          border-radius: 999px; padding: 3px 10px; }
+  .account { display: flex; align-items: center; gap: 8px; }
   nav { display: flex; gap: 4px; }
   nav button { border: 0; background: none; padding: 10px 14px; font: inherit; color: var(--muted);
                border-bottom: 2px solid transparent; cursor: pointer; }
@@ -127,7 +128,12 @@
   <div class="wrap">
     <div class="top">
       <div class="brand">PrepPal</div>
-      <div class="who" id="who" hidden></div>
+      <div class="account" id="account" hidden>
+        <div class="who" id="who"></div>
+        <button class="btn secondary small" type="button" id="switch-btn"
+                title="Forget this student on this computer so another student can register">
+          Switch student</button>
+      </div>
     </div>
     <nav role="tablist">
       <button role="tab" id="tab-chat" aria-selected="false" data-panel="chat">AI Chat</button>
@@ -383,7 +389,7 @@
     $("loading").hidden = true;
     $("register-panel").hidden = me.registered;
     $("member-area").hidden = !me.registered;
-    $("who").hidden = !me.registered;
+    $("account").hidden = !me.registered;
     if (me.registered) $("who").textContent = `Registered as ${me.studentId}`;
   }
 
@@ -639,6 +645,27 @@
   $("chat-text").addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChat(); }
   });
+  // Switch student: StudyMate has no login, so the old student cannot be restored afterwards.
+  $("switch-btn").addEventListener("click", (e) => {
+    const name = $("who").textContent.replace("Registered as ", "");
+    const ok = confirm(`Switch student?\n\nThis computer forgets ${name}. The account stays on `
+      + "StudyMate, but PrepPal cannot sign back in as this student (StudyMate has no login). "
+      + "The AI tutor conversation is cleared too.");
+    if (!ok) return;
+    withButton(e.target, async () => {
+      renderMe(await api("POST", "/groups/forget"));
+      await api("POST", "/tutor/reset");
+      showChatEmpty();
+      myGroupIds = new Set();
+      lastResults = [];
+      groupNames.clear();
+      renderMine();
+      $("results-panel").hidden = true;
+      $("register-form").reset();
+      show(`Forgot ${name}. A new student can register now.`);
+    });
+  });
+
   $("chat-reset").addEventListener("click", (e) => withButton(e.target, async () => {
     await api("POST", "/tutor/reset");
     showChatEmpty();

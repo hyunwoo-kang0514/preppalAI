@@ -50,6 +50,12 @@ public class GroupController {
     return groupService.me();
   }
 
+  /** POST /groups/forget: forget this client's student so another student can register. */
+  @PostMapping("/forget")
+  public MeResponse forgetStudent() {
+    return groupService.forgetStudent();
+  }
+
   /** GET /groups/styles: the study styles users can pick. */
   @GetMapping("/styles")
   public List<String> studyStyles() {
