@@ -111,6 +111,20 @@ class GroupServiceTest {
   }
 
   @Test
+  void forgetStudentClearsTheSessionAndReturnsUnregistered() {
+    when(session.state()).thenReturn(ClientState.empty());
+
+    MeResponse me = service.forgetStudent();
+
+    InOrder order = inOrder(session);
+    order.verify(session).forgetLocalUser();
+    order.verify(session).state();
+    assertFalse(me.registered());
+    assertNull(me.studentId());
+    assertEquals(List.of(), me.joinedGroupIds());
+  }
+
+  @Test
   void findSavesThePreferenceThenFindsGroups() {
     when(session.findGroups()).thenReturn(List.of(GROUP));
 
