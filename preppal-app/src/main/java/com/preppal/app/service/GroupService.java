@@ -51,6 +51,16 @@ public class GroupService {
     return MeResponse.from(session.state());
   }
 
+  /**
+   * Switches to a new student: this client forgets its current student (API key and joined group
+   * ids), so the next user can register. The student stays registered on StudyMate, but this
+   * client can no longer act for them, because StudyMate has no login. Safe to repeat.
+   */
+  public synchronized MeResponse forgetStudent() {
+    session.forgetLocalUser();
+    return MeResponse.from(session.state());
+  }
+
   /** The study styles users can pick (see {@link StudyStyles}). */
   public List<String> studyStyles() {
     return StudyStyles.ALL;

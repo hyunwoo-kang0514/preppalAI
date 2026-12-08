@@ -81,6 +81,17 @@ class GroupControllerTest {
   }
 
   @Test
+  void forgetReturnsUnregisteredState() throws Exception {
+    when(groupService.forgetStudent()).thenReturn(new MeResponse(false, null, null, List.of()));
+
+    mvc.perform(post("/groups/forget"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.registered").value(false))
+        .andExpect(jsonPath("$.joinedGroupIds").isEmpty());
+    verify(groupService).forgetStudent();
+  }
+
+  @Test
   void stylesReturnsTheChoices() throws Exception {
     when(groupService.studyStyles()).thenReturn(List.of("collaborative", "focused"));
 
